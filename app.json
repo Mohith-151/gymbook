@@ -8,6 +8,7 @@
     "scheme": "gymbook",
     "userInterfaceStyle": "dark",
     "splash": {
+      "image": "./assets/images/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#0d0d0d"
     },

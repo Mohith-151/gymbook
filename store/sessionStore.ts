@@ -23,13 +23,32 @@ export type Sessions = Record<string, Session>;
 
 const SESSIONS_KEY = 'gymbook:sessions';
 
+export function toDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function parseDateKey(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
 export function todayKey(): string {
-  return new Date().toISOString().split('T')[0];
+  return toDateKey(new Date());
 }
 
 export function getAllSessions(): Sessions {
   const val = storage.getString(SESSIONS_KEY);
-  return val ? JSON.parse(val) : {};
+  if (!val) return {};
+  try {
+    const parsed = JSON.parse(val);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (err) {
+    console.error('Failed to parse sessions from storage:', err);
+    return {};
+  }
 }
 
 export function getTodaySession(): Session | null {
@@ -66,8 +85,8 @@ export function newId(): string {
 
 export function sortExercises(list: SessionExercise[]): SessionExercise[] {
   return [...list].sort((a, b) => {
-    const aR = a.setsData.filter((s) => s.done).length / a.sets;
-    const bR = b.setsData.filter((s) => s.done).length / b.sets;
+    const aR = a.sets > 0 ? a.setsData.filter((s) => s.done).length / a.sets : 0;
+    const bR = b.sets > 0 ? b.setsData.filter((s) => s.done).length / b.sets : 0;
     if (aR >= 1 && bR < 1) return 1;
     if (bR >= 1 && aR < 1) return -1;
     return aR - bR;

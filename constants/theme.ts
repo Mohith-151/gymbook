@@ -1,4 +1,6 @@
-export type Theme = typeof darkTheme;
+export type Theme = {
+  [K in keyof typeof darkTheme]: string;
+};
 
 export const darkTheme = {
   bg: '#0d0d0d',

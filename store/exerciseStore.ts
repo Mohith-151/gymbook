@@ -13,7 +13,14 @@ const EXERCISES_KEY = 'gymbook:exercises';
 
 export function getExercises(): Exercise[] {
   const val = storage.getString(EXERCISES_KEY);
-  return val ? JSON.parse(val) : [];
+  if (!val) return [];
+  try {
+    const parsed = JSON.parse(val);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    console.error('Failed to parse exercises from storage:', err);
+    return [];
+  }
 }
 
 export function saveExercise(exercise: Exercise): void {

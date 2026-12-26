@@ -1,19 +1,18 @@
 // app/(tabs)/session.tsx
 import { Ionicons } from '@expo/vector-icons';
-import * as FileSystem from 'expo-file-system/legacy';
-import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
+  Alert,
   Image,
   Modal,
+  Pressable,
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  TouchableWithoutFeedback,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -31,9 +30,11 @@ import {
   todayKey,
 } from '../../store/sessionStore';
 import { getTemplates, Template } from '../../store/templateStore';
+import { deleteImageIfUnused, pickExerciseImage } from '../../utils/imageHelper';
 
 export default function SessionScreen() {
-  const { C } = useTheme();
+  const { C, isDark } = useTheme();
+  const onAccent = isDark ? '#000' : '#fff';
   const [session, setSession] = useState<Session | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [confirmLockVisible, setConfirmLockVisible] = useState(false);
@@ -79,42 +80,9 @@ export default function SessionScreen() {
     return ns;
   }
 
-  // Permanent Sandbox Storage Copy Helper
-  async function persistImageToSandbox(tempUri: string): Promise<string> {
-    try {
-      const docDir = FileSystem.documentDirectory;
-      if (!docDir) return tempUri;
-      
-      const fileName = `gymbook_ex_${Date.now()}.jpg`;
-      const permanentUri = `${docDir}${fileName}`;
-      await FileSystem.copyAsync({
-        from: tempUri,
-        to: permanentUri,
-      });
-      return permanentUri;
-    } catch (error) {
-      console.error('Failed to save permanent image copy:', error);
-      return tempUri;
-    }
-}
-
   async function pickImage(setter: (uri?: string) => void) {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      alert('Permission to access camera roll is required!');
-      return;
-    }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: false, // Turned off to prevent cropping button bugs
-      quality: 0.7,
-    });
-
-    if (!result.canceled && result.assets[0].uri) {
-      const permanentPath = await persistImageToSandbox(result.assets[0].uri);
-      setter(permanentPath);
-    }
+    const uri = await pickExerciseImage();
+    if (uri) setter(uri);
   }
 
   function toggleSet(exId: string, setIdx: number) {
@@ -131,12 +99,26 @@ export default function SessionScreen() {
     saveSession(updated);
   }
 
-  function deleteExercise(exId: string) {
+  function deleteExercise(ex: SessionExercise) {
     if (!session || session.locked) return;
-    const updatedExercises = session.exercises.filter((ex) => ex.id !== exId);
-    const updated = { ...session, exercises: updatedExercises };
-    setSession(updated);
-    saveSession(updated);
+    Alert.alert(
+      'Remove exercise?',
+      `Remove "${ex.name}" from today's session?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => {
+            const updatedExercises = session.exercises.filter((item) => item.id !== ex.id);
+            const updated = { ...session, exercises: updatedExercises };
+            setSession(updated);
+            saveSession(updated);
+            if (ex.imageUri) deleteImageIfUnused(ex.imageUri);
+          },
+        },
+      ]
+    );
   }
 
   function openEditExercise(ex: SessionExercise) {
@@ -151,14 +133,15 @@ export default function SessionScreen() {
 
   function saveEditedExercise() {
     if (!session || !editingExId || !editName.trim()) return;
+    const prevImageUri = session.exercises.find((ex) => ex.id === editingExId)?.imageUri;
     const numSets = parseInt(editSets, 10) || 1;
     const numReps = parseInt(editReps, 10) || 1;
 
     const updatedExercises = session.exercises.map((ex) => {
       if (ex.id !== editingExId) return ex;
-      const newSetsData = Array(numSets)
-        .fill(false)
-        .map((_, idx) => ex.setsData[idx] || { done: false });
+      const newSetsData = Array.from({ length: numSets }, (_, idx) =>
+        ex.setsData[idx] ? { ...ex.setsData[idx] } : { done: false }
+      );
       return {
         ...ex,
         name: editName.trim(),
@@ -172,6 +155,9 @@ export default function SessionScreen() {
     const updated = { ...session, exercises: sortExercises(updatedExercises) };
     setSession(updated);
     saveSession(updated);
+    if (prevImageUri && prevImageUri !== editImageUri) {
+      deleteImageIfUnused(prevImageUri);
+    }
     setEditModalVisible(false);
     setEditingExId(null);
   }
@@ -194,7 +180,7 @@ export default function SessionScreen() {
       sets: ex.sets,
       reps: ex.reps,
       imageUri: ex.imageUri,
-      setsData: Array(ex.sets).fill({ done: false }),
+      setsData: Array.from({ length: ex.sets }, () => ({ done: false })),
     };
     const updated = { ...cur, exercises: sortExercises([...cur.exercises, newEx]) };
     setSession(updated);
@@ -210,7 +196,7 @@ export default function SessionScreen() {
       sets: te.sets,
       reps: te.reps,
       imageUri: te.imageUri,
-      setsData: Array(te.sets).fill({ done: false }),
+      setsData: Array.from({ length: te.sets }, () => ({ done: false })),
     }));
     const updated = { ...cur, exercises: sortExercises([...cur.exercises, ...newExs]) };
     setSession(updated);
@@ -229,7 +215,7 @@ export default function SessionScreen() {
       sets: numSets,
       reps: numReps,
       imageUri: mImageUri,
-      setsData: Array(numSets).fill({ done: false }),
+      setsData: Array.from({ length: numSets }, () => ({ done: false })),
     };
     const updated = { ...cur, exercises: sortExercises([...cur.exercises, newEx]) };
     setSession(updated);
@@ -255,7 +241,7 @@ export default function SessionScreen() {
         <Text style={[s.subtitle, { color: C.textMuted }]}>{todayKey()}</Text>
       </View>
 
-      {session && (
+      {session && session.exercises.length > 0 && (
         <View style={s.progressContainer}>
           <View style={[s.progressBg, { backgroundColor: C.border }]}>
             <View style={[s.progressFill, { width: `${pct}%` as any, backgroundColor: C.green4 }]} />
@@ -270,7 +256,7 @@ export default function SessionScreen() {
           </View>
         ) : (
           session.exercises.map((ex) => {
-            const isAllDone = ex.setsData.every((st) => st.done);
+            const isAllDone = ex.setsData.length > 0 && ex.setsData.every((st) => st.done);
             return (
               <View
                 key={ex.id}
@@ -303,12 +289,12 @@ export default function SessionScreen() {
                     </View>
                   </View>
 
-                  {(!session || !session.locked) && (
+                  {!session.locked && (
                     <View style={s.exActions}>
                       <TouchableOpacity onPress={() => openEditExercise(ex)} style={s.actionBtn}>
                         <Ionicons name="pencil-outline" size={16} color={C.green3} />
                       </TouchableOpacity>
-                      <TouchableOpacity onPress={() => deleteExercise(ex.id)} style={s.actionBtn}>
+                      <TouchableOpacity onPress={() => deleteExercise(ex)} style={s.actionBtn}>
                         <Ionicons name="trash-outline" size={16} color="#f85149" />
                       </TouchableOpacity>
                     </View>
@@ -329,7 +315,7 @@ export default function SessionScreen() {
                       ]}
                       onPress={() => toggleSet(ex.id, sIdx)}
                     >
-                      <Text style={[s.setChipTxt, { color: st.done ? '#000' : C.textSecondary }]}>
+                      <Text style={[s.setChipTxt, { color: st.done ? onAccent : C.textSecondary }]}>
                         {st.done ? '✓' : sIdx + 1}
                       </Text>
                     </TouchableOpacity>
@@ -351,7 +337,7 @@ export default function SessionScreen() {
       {session && !session.locked && session.exercises.length > 0 && (
         <View style={[s.bottomBar, { backgroundColor: C.surface, borderColor: C.border }]}>
           <TouchableOpacity style={[s.lockBtn, { backgroundColor: C.green4 }]} onPress={() => setConfirmLockVisible(true)}>
-            <Text style={s.lockBtnTxt}>DONE FOR TODAY</Text>
+            <Text style={[s.lockBtnTxt, { color: onAccent }]}>DONE FOR TODAY</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -370,175 +356,207 @@ export default function SessionScreen() {
 
       {/* Slide-down Add Modal */}
       <Modal visible={modalVisible} animationType="slide" transparent>
-        <TouchableWithoutFeedback onPress={() => setModalVisible(false)}>
-          <View style={s.modalOverlay}>
-            <TouchableWithoutFeedback>
-              <View style={[s.modalContent, { backgroundColor: C.surface, borderColor: C.border, paddingTop: (StatusBar.currentHeight || 20) + 16 }]}>
-                <View style={s.tabHeader}>
-                  {(['library', 'templates', 'manual'] as const).map((tab) => (
+        <View style={s.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setModalVisible(false)} />
+          <View style={[s.modalContent, { backgroundColor: C.surface, borderColor: C.border, paddingTop: (StatusBar.currentHeight || 20) + 16 }]}>
+            <View style={[s.tabHeader, { borderBottomColor: C.border }]}>
+              {(['library', 'templates', 'manual'] as const).map((tab) => (
+                <TouchableOpacity
+                  key={tab}
+                  style={[s.tabBtn, activeTab === tab && { borderBottomColor: C.green4, borderBottomWidth: 2 }]}
+                  onPress={() => setActiveTab(tab)}
+                >
+                  <Text style={[s.tabTxt, { color: activeTab === tab ? C.green4 : C.textMuted }]}>
+                    {tab.toUpperCase()}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {activeTab === 'library' && (
+              library.length === 0 ? (
+                <Text style={[s.emptyModalTxt, { color: C.textMuted }]}>No exercises in library yet.</Text>
+              ) : (
+                <ScrollView
+                  style={s.pickList}
+                  nestedScrollEnabled
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator
+                  persistentScrollbar
+                >
+                  {library.map((item) => (
                     <TouchableOpacity
-                      key={tab}
-                      style={[s.tabBtn, activeTab === tab && { borderBottomColor: C.green4, borderBottomWidth: 2 }]}
-                      onPress={() => setActiveTab(tab)}
+                      key={item.id}
+                      style={[s.pickRow, { borderColor: C.border }]}
+                      onPress={() => addExerciseFromLib(item)}
                     >
-                      <Text style={[s.tabTxt, { color: activeTab === tab ? C.green4 : C.textMuted }]}>
-                        {tab.toUpperCase()}
-                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                        {item.imageUri ? (
+                          <Image source={{ uri: item.imageUri }} style={s.pickThumb} />
+                        ) : (
+                          <View style={[s.pickThumbPlaceholder, { backgroundColor: C.bg, borderColor: C.border }]}>
+                            <Ionicons name="barbell-outline" size={14} color={C.green3} />
+                          </View>
+                        )}
+                        <Text style={[s.pickName, { color: C.textPrimary }]}>{item.name}</Text>
+                      </View>
+                      <Text style={[s.pickMeta, { color: C.textMuted }]}>{item.sets}×{item.reps}</Text>
                     </TouchableOpacity>
                   ))}
-                </View>
+                </ScrollView>
+              )
+            )}
 
-                {activeTab === 'library' && (
-                  <ScrollView style={{ maxHeight: 250 }}>
-                    {library.map((item) => (
-                      <TouchableOpacity
-                        key={item.id}
-                        style={[s.pickRow, { borderColor: C.border }]}
-                        onPress={() => addExerciseFromLib(item)}
-                      >
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-                          {item.imageUri ? (
-                            <Image source={{ uri: item.imageUri }} style={s.pickThumb} />
-                          ) : (
-                            <View style={[s.pickThumbPlaceholder, { backgroundColor: C.bg, borderColor: C.border }]}>
-                              <Ionicons name="barbell-outline" size={14} color={C.green3} />
-                            </View>
-                          )}
-                          <Text style={[s.pickName, { color: C.textPrimary }]}>{item.name}</Text>
-                        </View>
-                        <Text style={[s.pickMeta, { color: C.textMuted }]}>{item.sets}×{item.reps}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                )}
-
-                {activeTab === 'templates' && (
-                  <ScrollView style={{ maxHeight: 250 }}>
-                    {templates.map((tpl) => (
-                      <TouchableOpacity
-                        key={tpl.id}
-                        style={[s.pickRow, { borderColor: C.border }]}
-                        onPress={() => addTemplate(tpl)}
-                      >
-                        <Text style={[s.pickName, { color: C.textPrimary }]}>{tpl.name}</Text>
-                        <Text style={[s.pickMeta, { color: C.green4 }]}>{tpl.exercises.length} EXERCISES</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                )}
-
-                {activeTab === 'manual' && (
-                  <View style={{ gap: 10 }}>
+            {activeTab === 'templates' && (
+              templates.length === 0 ? (
+                <Text style={[s.emptyModalTxt, { color: C.textMuted }]}>No templates saved yet.</Text>
+              ) : (
+                <ScrollView
+                  style={s.pickList}
+                  nestedScrollEnabled
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator
+                  persistentScrollbar
+                >
+                  {templates.map((tpl) => (
                     <TouchableOpacity
-                      style={[s.imgPickBtn, { backgroundColor: C.bg, borderColor: C.border }]}
-                      onPress={() => pickImage(setMImageUri)}
+                      key={tpl.id}
+                      style={[s.pickRow, { borderColor: C.border }]}
+                      onPress={() => addTemplate(tpl)}
                     >
-                      {mImageUri ? (
-                        <Image source={{ uri: mImageUri }} style={s.pickerPreview} />
-                      ) : (
-                        <View style={s.pickerPlaceholder}>
-                          <Ionicons name="image-outline" size={20} color={C.green3} />
-                          <Text style={[s.pickerTxt, { color: C.green3 }]}>ATTACH IMAGE</Text>
-                        </View>
-                      )}
+                      <Text style={[s.pickName, { color: C.textPrimary }]}>{tpl.name}</Text>
+                      <Text style={[s.pickMeta, { color: C.green4 }]}>{tpl.exercises.length} EXERCISES</Text>
                     </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              )
+            )}
 
-                    <TextInput
-                      style={[s.input, { backgroundColor: C.bg, borderColor: C.border, color: C.textPrimary }]}
-                      placeholder="Exercise Name"
-                      placeholderTextColor={C.textMuted}
-                      value={mName}
-                      onChangeText={setMName}
-                    />
-                    <View style={{ flexDirection: 'row', gap: 10 }}>
-                      <TextInput
-                        style={[s.input, { flex: 1, backgroundColor: C.bg, borderColor: C.border, color: C.textPrimary }]}
-                        keyboardType="number-pad"
-                        placeholder="Sets"
-                        placeholderTextColor={C.textMuted}
-                        value={mSets}
-                        onChangeText={setMSets}
-                      />
-                      <TextInput
-                        style={[s.input, { flex: 1, backgroundColor: C.bg, borderColor: C.border, color: C.textPrimary }]}
-                        keyboardType="number-pad"
-                        placeholder="Reps"
-                        placeholderTextColor={C.textMuted}
-                        value={mReps}
-                        onChangeText={setMReps}
-                      />
+            {activeTab === 'manual' && (
+              <ScrollView
+                style={s.modalBody}
+                contentContainerStyle={{ gap: 10, paddingBottom: 4 }}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator
+              >
+                <TouchableOpacity
+                  style={[s.imgPickBtn, { backgroundColor: C.bg, borderColor: C.border }]}
+                  onPress={() => pickImage(setMImageUri)}
+                >
+                  {mImageUri ? (
+                    <Image source={{ uri: mImageUri }} style={s.pickerPreview} />
+                  ) : (
+                    <View style={s.pickerPlaceholder}>
+                      <Ionicons name="image-outline" size={20} color={C.green3} />
+                      <Text style={[s.pickerTxt, { color: C.green3 }]}>ATTACH IMAGE</Text>
                     </View>
-                    <TouchableOpacity style={[s.btnSave, { backgroundColor: C.green4 }]} onPress={addManual}>
-                      <Text style={s.btnSaveTxt}>ADD TO SESSION</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
-            </TouchableWithoutFeedback>
+                  )}
+                </TouchableOpacity>
+
+                <TextInput
+                  style={[s.input, { backgroundColor: C.bg, borderColor: C.border, color: C.textPrimary }]}
+                  placeholder="Exercise Name"
+                  placeholderTextColor={C.textMuted}
+                  value={mName}
+                  onChangeText={setMName}
+                />
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <TextInput
+                    style={[s.input, { flex: 1, backgroundColor: C.bg, borderColor: C.border, color: C.textPrimary }]}
+                    keyboardType="number-pad"
+                    placeholder="Sets"
+                    placeholderTextColor={C.textMuted}
+                    value={mSets}
+                    onChangeText={setMSets}
+                  />
+                  <TextInput
+                    style={[s.input, { flex: 1, backgroundColor: C.bg, borderColor: C.border, color: C.textPrimary }]}
+                    keyboardType="number-pad"
+                    placeholder="Reps"
+                    placeholderTextColor={C.textMuted}
+                    value={mReps}
+                    onChangeText={setMReps}
+                  />
+                </View>
+                <TouchableOpacity
+                  style={[s.btnSave, { backgroundColor: C.green4, opacity: mName.trim() ? 1 : 0.45 }]}
+                  disabled={!mName.trim()}
+                  onPress={addManual}
+                >
+                  <Text style={[s.btnSaveTxt, { color: onAccent }]}>ADD TO SESSION</Text>
+                </TouchableOpacity>
+              </ScrollView>
+            )}
           </View>
-        </TouchableWithoutFeedback>
+        </View>
       </Modal>
 
       {/* Edit Exercise Modal */}
       <Modal visible={editModalVisible} animationType="slide" transparent>
-        <TouchableWithoutFeedback onPress={() => setEditModalVisible(false)}>
-          <View style={s.modalOverlay}>
-            <TouchableWithoutFeedback>
-              <View style={[s.modalContent, { backgroundColor: C.surface, borderColor: C.border, paddingTop: (StatusBar.currentHeight || 20) + 16 }]}>
-                <Text style={[s.modalTitle, { color: C.textPrimary }]}>EDIT EXERCISE</Text>
-                <View style={{ gap: 10 }}>
-                  <TouchableOpacity
-                    style={[s.imgPickBtn, { backgroundColor: C.bg, borderColor: C.border }]}
-                    onPress={() => pickImage(setEditImageUri)}
-                  >
-                    {editImageUri ? (
-                      <Image source={{ uri: editImageUri }} style={s.pickerPreview} />
-                    ) : (
-                      <View style={s.pickerPlaceholder}>
-                        <Ionicons name="image-outline" size={20} color={C.green3} />
-                        <Text style={[s.pickerTxt, { color: C.green3 }]}>CHANGE IMAGE</Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
+        <View style={s.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setEditModalVisible(false)} />
+          <View style={[s.modalContent, { backgroundColor: C.surface, borderColor: C.border, paddingTop: (StatusBar.currentHeight || 20) + 16 }]}>
+            <Text style={[s.modalTitle, { color: C.textPrimary }]}>EDIT EXERCISE</Text>
+            <ScrollView
+              style={s.modalBody}
+              contentContainerStyle={{ gap: 10, paddingBottom: 4 }}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator
+            >
+              <TouchableOpacity
+                style={[s.imgPickBtn, { backgroundColor: C.bg, borderColor: C.border }]}
+                onPress={() => pickImage(setEditImageUri)}
+              >
+                {editImageUri ? (
+                  <Image source={{ uri: editImageUri }} style={s.pickerPreview} />
+                ) : (
+                  <View style={s.pickerPlaceholder}>
+                    <Ionicons name="image-outline" size={20} color={C.green3} />
+                    <Text style={[s.pickerTxt, { color: C.green3 }]}>CHANGE IMAGE</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
 
-                  <TextInput
-                    style={[s.input, { backgroundColor: C.bg, borderColor: C.border, color: C.textPrimary }]}
-                    placeholder="Exercise Name"
-                    placeholderTextColor={C.textMuted}
-                    value={editName}
-                    onChangeText={setEditName}
-                  />
-                  <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <TextInput
-                      style={[s.input, { flex: 1, backgroundColor: C.bg, borderColor: C.border, color: C.textPrimary }]}
-                      keyboardType="number-pad"
-                      placeholder="Sets"
-                      placeholderTextColor={C.textMuted}
-                      value={editSets}
-                      onChangeText={setEditSets}
-                    />
-                    <TextInput
-                      style={[s.input, { flex: 1, backgroundColor: C.bg, borderColor: C.border, color: C.textPrimary }]}
-                      keyboardType="number-pad"
-                      placeholder="Reps"
-                      placeholderTextColor={C.textMuted}
-                      value={editReps}
-                      onChangeText={setEditReps}
-                    />
-                  </View>
-                  <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-                    <TouchableOpacity style={[s.btnCancel, { flex: 1, borderColor: C.border }]} onPress={() => setEditModalVisible(false)}>
-                      <Text style={[s.btnCancelTxt, { color: C.textMuted }]}>CANCEL</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={[s.btnSave, { flex: 1, backgroundColor: C.green4 }]} onPress={saveEditedExercise}>
-                      <Text style={s.btnSaveTxt}>SAVE CHANGES</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
+              <TextInput
+                style={[s.input, { backgroundColor: C.bg, borderColor: C.border, color: C.textPrimary }]}
+                placeholder="Exercise Name"
+                placeholderTextColor={C.textMuted}
+                value={editName}
+                onChangeText={setEditName}
+              />
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <TextInput
+                  style={[s.input, { flex: 1, backgroundColor: C.bg, borderColor: C.border, color: C.textPrimary }]}
+                  keyboardType="number-pad"
+                  placeholder="Sets"
+                  placeholderTextColor={C.textMuted}
+                  value={editSets}
+                  onChangeText={setEditSets}
+                />
+                <TextInput
+                  style={[s.input, { flex: 1, backgroundColor: C.bg, borderColor: C.border, color: C.textPrimary }]}
+                  keyboardType="number-pad"
+                  placeholder="Reps"
+                  placeholderTextColor={C.textMuted}
+                  value={editReps}
+                  onChangeText={setEditReps}
+                />
               </View>
-            </TouchableWithoutFeedback>
+            </ScrollView>
+            <View style={[s.modalActions, { backgroundColor: C.surface, borderTopColor: C.border }]}>
+              <TouchableOpacity style={[s.btnCancel, { flex: 1, borderColor: C.border }]} onPress={() => setEditModalVisible(false)}>
+                <Text style={[s.btnCancelTxt, { color: C.textMuted }]}>CANCEL</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[s.btnSave, { flex: 1, backgroundColor: C.green4, opacity: editName.trim() ? 1 : 0.45 }]}
+                disabled={!editName.trim()}
+                onPress={saveEditedExercise}
+              >
+                <Text style={[s.btnSaveTxt, { color: onAccent }]}>SAVE CHANGES</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        </TouchableWithoutFeedback>
+        </View>
       </Modal>
 
       {/* Lock Confirmation Modal */}
@@ -554,7 +572,7 @@ export default function SessionScreen() {
                 <Text style={[s.btnCancelTxt, { color: C.textMuted }]}>NOT YET</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[s.btnSave, { flex: 1, backgroundColor: C.green4 }]} onPress={handleLock}>
-                <Text style={s.btnSaveTxt}>LOCK IT IN</Text>
+                <Text style={[s.btnSaveTxt, { color: onAccent }]}>LOCK IT IN</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -595,11 +613,15 @@ const s = StyleSheet.create({
   pickerPreview: { width: 60, height: 60, borderRadius: 8 },
   bottomBar: { padding: 16, borderTopWidth: 1 },
   lockBtn: { paddingVertical: 14, borderRadius: 10, alignItems: 'center' },
-  lockBtnTxt: { color: '#000', fontSize: 12, fontWeight: '800', letterSpacing: 2 },
+  lockBtnTxt: { fontSize: 12, fontWeight: '800', letterSpacing: 2 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-start' },
-  modalContent: { borderBottomLeftRadius: 20, borderBottomRightRadius: 20, borderWidth: 1, padding: 20, gap: 14 },
+  modalContent: { borderBottomLeftRadius: 20, borderBottomRightRadius: 20, borderWidth: 1, padding: 20, gap: 14, flexDirection: 'column', maxHeight: '85%' },
   modalTitle: { fontFamily: FONTS.display, fontSize: 18, letterSpacing: 2, marginBottom: 4 },
-  tabHeader: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#333', marginBottom: 10 },
+  modalBody: { flexGrow: 0, flexShrink: 1 },
+  pickList: { maxHeight: 260, flexGrow: 0, flexShrink: 1 },
+  emptyModalTxt: { fontSize: 13, textAlign: 'center', paddingVertical: 24 },
+  modalActions: { flexDirection: 'row', gap: 10, marginTop: 4, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, flexShrink: 0 },
+  tabHeader: { flexDirection: 'row', borderBottomWidth: 1, marginBottom: 4, flexShrink: 0 },
   tabBtn: { flex: 1, paddingVertical: 8, alignItems: 'center' },
   tabTxt: { fontSize: 11, fontWeight: '700', letterSpacing: 1 },
   pickRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1 },
@@ -609,7 +631,7 @@ const s = StyleSheet.create({
   pickMeta: { fontSize: 12, fontWeight: '700' },
   input: { borderWidth: 1, borderRadius: 8, padding: 12, fontSize: 14 },
   btnSave: { borderRadius: 8, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
-  btnSaveTxt: { color: '#000', fontSize: 12, fontWeight: '800', letterSpacing: 1 },
+  btnSaveTxt: { fontSize: 12, fontWeight: '800', letterSpacing: 1 },
   centerModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', padding: 20 },
   confirmBox: { borderRadius: 16, borderWidth: 1, padding: 20, gap: 12 },
   confirmTitle: { fontFamily: FONTS.display, fontSize: 18, letterSpacing: 2 },

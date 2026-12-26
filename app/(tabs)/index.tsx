@@ -3,11 +3,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
-  Dimensions,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,17 +18,14 @@ import {
   calcDensity,
   getAllSessions,
   getTodaySession,
+  parseDateKey,
   Session,
   Sessions,
+  toDateKey,
 } from '../../store/sessionStore';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CELL = 13;
 const GAP = 3;
-
-function toDateKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
 
 function today(): Date {
   const d = new Date();
@@ -38,16 +35,25 @@ function today(): Date {
 
 function getQuarterInfo(quarterIndex: number): { label: string; startMonth: number; year: number } {
   const year = 2026 + Math.floor(quarterIndex / 4);
-  const quarter = (quarterIndex % 4) + 1;
+  const quarter = (((quarterIndex % 4) + 4) % 4) + 1;
   const startMonth = (quarter - 1) * 3;
   return { label: `Q${quarter} ${year}`, startMonth, year };
 }
 
-function currentQuarterIndex(): number {
-  const now = today();
-  const yearDiff = now.getFullYear() - 2026;
-  const quarter = Math.floor(now.getMonth() / 3);
+function quarterIndexForDate(date: Date): number {
+  const yearDiff = date.getFullYear() - 2026;
+  const quarter = Math.floor(date.getMonth() / 3);
   return yearDiff * 4 + quarter;
+}
+
+function currentQuarterIndex(): number {
+  return quarterIndexForDate(today());
+}
+
+function calendarDaysBetween(a: Date, b: Date): number {
+  const utcA = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
+  const utcB = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
+  return Math.round((utcB - utcA) / (1000 * 60 * 60 * 24));
 }
 
 // ── Analytics Helpers ─────────────────────────────────────
@@ -123,12 +129,11 @@ function calcMaxStreak(sessions: Sessions): number {
   let lastDate: Date | null = null;
 
   keys.forEach((key) => {
-    const d = new Date(key);
+    const d = parseDateKey(key);
     if (!lastDate) {
       currentStreak = 1;
     } else {
-      const diffTime = Math.abs(d.getTime() - lastDate.getTime());
-      const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+      const diffDays = calendarDaysBetween(lastDate, d);
       if (diffDays === 1) {
         currentStreak++;
       } else if (diffDays > 1) {
@@ -195,6 +200,12 @@ const DAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 function Heatmap({ sessions }: { sessions: Sessions }) {
   const { C } = useTheme();
   const maxQ = currentQuarterIndex();
+  const minQ = useMemo(() => {
+    const keys = Object.keys(sessions).sort();
+    if (!keys.length) return Math.min(0, maxQ);
+    const earliestQ = quarterIndexForDate(parseDateKey(keys[0]));
+    return Math.min(0, maxQ, earliestQ);
+  }, [sessions, maxQ]);
   const [quarterIndex, setQuarterIndex] = useState(maxQ);
   const grid = buildQuarterGrid(sessions, quarterIndex);
   const { label } = getQuarterInfo(quarterIndex);
@@ -215,8 +226,8 @@ function Heatmap({ sessions }: { sessions: Sessions }) {
   return (
     <View>
       <View style={hm.nav}>
-        <TouchableOpacity onPress={() => setQuarterIndex((q) => q - 1)} style={hm.navBtn} disabled={quarterIndex <= 0}>
-          <Text style={[hm.navTxt, { color: quarterIndex <= 0 ? C.textDim : C.green4 }]}>‹</Text>
+        <TouchableOpacity onPress={() => setQuarterIndex((q) => q - 1)} style={hm.navBtn} disabled={quarterIndex <= minQ}>
+          <Text style={[hm.navTxt, { color: quarterIndex <= minQ ? C.textDim : C.green4 }]}>‹</Text>
         </TouchableOpacity>
         <Text style={[hm.quarterLabel, { color: C.textSecondary }]}>{label}</Text>
         <TouchableOpacity onPress={() => setQuarterIndex((q) => q + 1)} style={hm.navBtn} disabled={quarterIndex >= maxQ}>
@@ -278,7 +289,7 @@ const hm = StyleSheet.create({
   heatmapArea: { flex: 1 },
   wrap: { flexDirection: 'row', paddingVertical: 8, paddingHorizontal: 14 },
   labels: { justifyContent: 'space-between', marginRight: 5 },
-  label: { fontSize: 9, height: CELL + GAP, textAlignVertical: 'center' },
+  label: { fontSize: 9, height: CELL + GAP, lineHeight: CELL + GAP, textAlignVertical: 'center' },
   scroll: { flexDirection: 'row' },
   col: { flexDirection: 'column', marginRight: GAP },
   cell: { width: CELL, height: CELL, borderRadius: 2, marginBottom: GAP },
@@ -296,7 +307,8 @@ const hm = StyleSheet.create({
 type TimeRange = '7D' | '30D' | 'QTD' | 'ALL';
 
 function RepsLineGraph({ sessions }: { sessions: Sessions }) {
-  const { C } = useTheme();
+  const { C, isDark } = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
   const [range, setRange] = useState<TimeRange>('7D');
 
   const chartData = useMemo(() => {
@@ -309,15 +321,19 @@ function RepsLineGraph({ sessions }: { sessions: Sessions }) {
       const qIndex = currentQuarterIndex();
       const { startMonth, year } = getQuarterInfo(qIndex);
       const qStart = new Date(year, startMonth, 1);
-      const diffTime = Math.abs(todayDate.getTime() - qStart.getTime());
-      daysCount = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+      daysCount = Math.max(1, calendarDaysBetween(qStart, todayDate) + 1);
     } else if (range === 'ALL') {
-      daysCount = 90;
+      const keys = Object.keys(sessions).sort();
+      if (keys.length > 0) {
+        const earliest = parseDateKey(keys[0]);
+        daysCount = Math.min(3650, Math.max(7, calendarDaysBetween(earliest, todayDate) + 1));
+      } else {
+        daysCount = 7;
+      }
     }
 
     for (let i = daysCount - 1; i >= 0; i--) {
-      const cursor = new Date();
-      cursor.setHours(0, 0, 0, 0);
+      const cursor = new Date(todayDate);
       cursor.setDate(cursor.getDate() - i);
       const key = toDateKey(cursor);
       const reps = calcDayReps(sessions, key);
@@ -328,12 +344,11 @@ function RepsLineGraph({ sessions }: { sessions: Sessions }) {
     return points;
   }, [sessions, range]);
 
-  const maxReps = useMemo(() => {
-    const max = Math.max(...chartData.map((p) => p.reps), 1);
-    return max;
-  }, [chartData]);
+  const rawMaxReps = useMemo(() => Math.max(...chartData.map((p) => p.reps), 0), [chartData]);
+  const maxReps = Math.max(rawMaxReps, 1);
+  const hasData = rawMaxReps > 0;
 
-  const graphWidth = SCREEN_WIDTH - 72;
+  const graphWidth = Math.max(screenWidth - 72, 160);
   const graphHeight = 120;
 
   const pathString = useMemo(() => {
@@ -347,7 +362,7 @@ function RepsLineGraph({ sessions }: { sessions: Sessions }) {
   }, [chartData, maxReps, graphWidth, graphHeight]);
 
   return (
-    <View style={g.card}>
+    <View style={[g.card, { backgroundColor: C.surface, borderColor: C.border }]}>
       <View style={g.topRow}>
         <View>
           <Text style={[g.title, { color: C.textPrimary }]}>VOLUME TREND</Text>
@@ -363,33 +378,46 @@ function RepsLineGraph({ sessions }: { sessions: Sessions }) {
                 { backgroundColor: range === r ? C.green4 : C.surface2 },
               ]}
             >
-              <Text style={[g.pillTxt, { color: range === r ? '#000' : C.textSecondary }]}>{r}</Text>
+              <Text style={[g.pillTxt, { color: range === r ? (isDark ? '#000' : '#fff') : C.textSecondary }]}>{r}</Text>
             </TouchableOpacity>
           ))}
         </View>
       </View>
 
-      <View style={g.chartContainer}>
-        <Svg width={graphWidth} height={graphHeight}>
-          <Defs>
-            <LinearGradient id="grad" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0%" stopColor={C.green4} stopOpacity="0.4" />
-              <Stop offset="100%" stopColor={C.green4} stopOpacity="0.0" />
-            </LinearGradient>
-          </Defs>
-          <Line x1="0" y1={graphHeight - 10} x2={graphWidth} y2={graphHeight - 10} stroke={C.border} strokeWidth="1" />
-          <Path d={`${pathString} L ${graphWidth} ${graphHeight - 10} L 0 ${graphHeight - 10} Z`} fill="url(#grad)" />
-          <Path d={pathString} stroke={C.green4} strokeWidth="3" fill="none" />
-          {chartData.map((pt, i) => {
-            const stepX = graphWidth / Math.max(chartData.length - 1, 1);
-            const x = i * stepX;
-            const y = graphHeight - (pt.reps / maxReps) * (graphHeight - 20) - 10;
-            return pt.reps > 0 ? (
-              <Circle key={i} cx={x} cy={y} r="3" fill={C.green4} />
-            ) : null;
-          })}
-        </Svg>
-      </View>
+      {!hasData ? (
+        <View style={g.emptyChart}>
+          <Text style={[g.emptyChartTxt, { color: C.textMuted }]}>No reps logged in this period yet.</Text>
+        </View>
+      ) : (
+        <View>
+          <View style={g.chartContainer}>
+            <Svg width={graphWidth} height={graphHeight}>
+              <Defs>
+                <LinearGradient id="grad" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0%" stopColor={C.green4} stopOpacity="0.4" />
+                  <Stop offset="100%" stopColor={C.green4} stopOpacity="0.0" />
+                </LinearGradient>
+              </Defs>
+              <Line x1="0" y1={graphHeight - 10} x2={graphWidth} y2={graphHeight - 10} stroke={C.border} strokeWidth="1" />
+              <Path d={`${pathString} L ${graphWidth} ${graphHeight - 10} L 0 ${graphHeight - 10} Z`} fill="url(#grad)" />
+              <Path d={pathString} stroke={C.green4} strokeWidth="3" fill="none" />
+              {chartData.map((pt, i) => {
+                const stepX = graphWidth / Math.max(chartData.length - 1, 1);
+                const x = i * stepX;
+                const y = graphHeight - (pt.reps / maxReps) * (graphHeight - 20) - 10;
+                return pt.reps > 0 ? (
+                  <Circle key={i} cx={x} cy={y} r="3" fill={C.green4} />
+                ) : null;
+              })}
+            </Svg>
+          </View>
+          <View style={g.axisRow}>
+            <Text style={[g.axisTxt, { color: C.textMuted }]}>{chartData[0]?.dateLabel}</Text>
+            <Text style={[g.axisTxt, { color: C.textMuted }]}>PEAK: {rawMaxReps}</Text>
+            <Text style={[g.axisTxt, { color: C.textMuted }]}>{chartData[chartData.length - 1]?.dateLabel}</Text>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -403,6 +431,10 @@ const g = StyleSheet.create({
   pill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
   pillTxt: { fontSize: 9, fontWeight: '800' },
   chartContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 6 },
+  emptyChart: { height: 90, alignItems: 'center', justifyContent: 'center' },
+  emptyChartTxt: { fontSize: 12 },
+  axisRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 },
+  axisTxt: { fontSize: 9, fontWeight: '600', letterSpacing: 0.5 },
 });
 
 // ── Main HomeScreen ───────────────────────────────────────

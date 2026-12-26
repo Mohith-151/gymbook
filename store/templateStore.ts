@@ -18,7 +18,14 @@ const TEMPLATES_KEY = 'gymbook:templates';
 
 export function getTemplates(): Template[] {
   const val = storage.getString(TEMPLATES_KEY);
-  return val ? JSON.parse(val) : [];
+  if (!val) return [];
+  try {
+    const parsed = JSON.parse(val);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    console.error('Failed to parse templates from storage:', err);
+    return [];
+  }
 }
 
 export function saveTemplate(template: Template): void {

@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
+  Alert,
   Image,
   Modal,
   Pressable,
@@ -28,7 +29,8 @@ import {
 } from '../../store/templateStore';
 
 export default function TemplatesScreen() {
-  const { C } = useTheme();
+  const { C, isDark } = useTheme();
+  const onAccent = isDark ? '#000' : '#fff';
   const [templates, setTemplates] = useState<Template[]>([]);
   const [library, setLibrary] = useState<Exercise[]>([]);
   const [modalVisible, setModalVisible] = useState(false);
@@ -82,9 +84,22 @@ export default function TemplatesScreen() {
     loadData();
   }
 
-  function handleDelete(id: string) {
-    deleteTemplate(id);
-    loadData();
+  function handleDelete(tpl: Template) {
+    Alert.alert(
+      'Delete template?',
+      `Remove "${tpl.name}" from your templates?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            deleteTemplate(tpl.id);
+            loadData();
+          },
+        },
+      ]
+    );
   }
 
   function addFromLibrary(ex: Exercise) {
@@ -133,7 +148,7 @@ export default function TemplatesScreen() {
               <TouchableOpacity onPress={() => openEdit(tpl)} style={s.iconBtn}>
                 <Ionicons name="pencil-outline" size={18} color={C.green3} />
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => handleDelete(tpl.id)} style={s.iconBtn}>
+              <TouchableOpacity onPress={() => handleDelete(tpl)} style={s.iconBtn}>
                 <Ionicons name="trash-outline" size={18} color="#f85149" />
               </TouchableOpacity>
             </View>
@@ -143,7 +158,7 @@ export default function TemplatesScreen() {
 
       {/* FAB */}
       <TouchableOpacity style={[s.fab, { backgroundColor: C.green4 }]} onPress={openCreate}>
-        <Ionicons name="add" size={28} color="#000" />
+        <Ionicons name="add" size={28} color={onAccent} />
       </TouchableOpacity>
 
       {/* Slide-Down Top Modal */}
@@ -195,7 +210,7 @@ export default function TemplatesScreen() {
                           {ex.name} ({ex.sets}×{ex.reps})
                         </Text>
                       </View>
-                      <TouchableOpacity onPress={() => setTExercises(tExercises.filter((_, i) => i !== idx))}>
+                      <TouchableOpacity onPress={() => setTExercises((prev) => prev.filter((_, i) => i !== idx))}>
                         <Ionicons name="close-circle" size={16} color={C.textMuted} />
                       </TouchableOpacity>
                     </View>
@@ -210,24 +225,32 @@ export default function TemplatesScreen() {
               ) : (
                 <View style={[s.addBox, { backgroundColor: C.bg, borderColor: C.border }]}>
                   <Text style={[s.addBoxTitle, { color: C.textMuted }]}>PICK FROM LIBRARY</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.libScroll}>
-                    {library.map((item) => (
-                      <TouchableOpacity
-                        key={item.id}
-                        style={[s.chip, { backgroundColor: C.surface, borderColor: C.border }]}
-                        onPress={() => addFromLibrary(item)}
-                      >
-                        {item.imageUri ? (
-                          <Image source={{ uri: item.imageUri }} style={s.chipThumb} />
-                        ) : (
-                          <View style={[s.chipThumbPlaceholder, { backgroundColor: C.bg, borderColor: C.border }]}>
-                            <Ionicons name="barbell-outline" size={10} color={C.green3} />
-                          </View>
-                        )}
-                        <Text style={[s.chipTxt, { color: C.textPrimary }]}>{item.name}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
+                  {library.length === 0 ? (
+                    <Text style={[s.emptyHint, { color: C.textMuted }]}>No exercises in library yet.</Text>
+                  ) : (
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={s.libScrollContent}
+                    >
+                      {library.map((item) => (
+                        <TouchableOpacity
+                          key={item.id}
+                          style={[s.chip, { backgroundColor: C.surface, borderColor: C.border }]}
+                          onPress={() => addFromLibrary(item)}
+                        >
+                          {item.imageUri ? (
+                            <Image source={{ uri: item.imageUri }} style={s.chipThumb} />
+                          ) : (
+                            <View style={[s.chipThumbPlaceholder, { backgroundColor: C.bg, borderColor: C.border }]}>
+                              <Ionicons name="barbell-outline" size={10} color={C.green3} />
+                            </View>
+                          )}
+                          <Text style={[s.chipTxt, { color: C.textPrimary }]}>{item.name}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  )}
 
                   <Text style={[s.addBoxTitle, { color: C.textMuted, marginTop: 8 }]}>OR MANUAL</Text>
                   <TextInput
@@ -255,9 +278,24 @@ export default function TemplatesScreen() {
                       onChangeText={setExReps}
                     />
                   </View>
-                  <TouchableOpacity style={[s.btnSave, { backgroundColor: C.green4 }]} onPress={addManual}>
-                    <Text style={s.btnSaveTxt}>ADD TO TEMPLATE</Text>
-                  </TouchableOpacity>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TouchableOpacity
+                      style={[s.btnCancel, { borderColor: C.border }]}
+                      onPress={() => setAddMode(false)}
+                    >
+                      <Text style={[s.btnCancelTxt, { color: C.textMuted }]}>CLOSE</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        s.btnSave,
+                        { flex: 1, backgroundColor: C.green4, opacity: exName.trim() ? 1 : 0.45 },
+                      ]}
+                      disabled={!exName.trim()}
+                      onPress={addManual}
+                    >
+                      <Text style={[s.btnSaveTxt, { color: onAccent }]}>ADD TO TEMPLATE</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               )}
             </ScrollView>
@@ -266,8 +304,19 @@ export default function TemplatesScreen() {
               <TouchableOpacity style={[s.btnCancel, { borderColor: C.border }]} onPress={() => setModalVisible(false)}>
                 <Text style={[s.btnCancelTxt, { color: C.textMuted }]}>CANCEL</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[s.btnSave, { backgroundColor: C.green4 }]} onPress={handleSaveTemplate}>
-                <Text style={s.btnSaveTxt}>SAVE TEMPLATE</Text>
+              <TouchableOpacity
+                style={[
+                  s.btnSave,
+                  {
+                    flex: 1,
+                    backgroundColor: C.green4,
+                    opacity: tName.trim() && tExercises.length > 0 ? 1 : 0.45,
+                  },
+                ]}
+                disabled={!tName.trim() || tExercises.length === 0}
+                onPress={handleSaveTemplate}
+              >
+                <Text style={[s.btnSaveTxt, { color: onAccent }]}>SAVE TEMPLATE</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -304,14 +353,15 @@ const s = StyleSheet.create({
   addBtnTxt: { fontSize: 11, fontWeight: '700', letterSpacing: 1 },
   addBox: { borderWidth: 1, borderRadius: 10, padding: 12, gap: 8, marginTop: 4 },
   addBoxTitle: { fontSize: 9, letterSpacing: 1, fontWeight: '700' },
-  libScroll: { flexDirection: 'row', gap: 8 },
-  chip: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6, marginRight: 6, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  emptyHint: { fontSize: 11, paddingVertical: 4 },
+  libScrollContent: { flexDirection: 'row', gap: 6, paddingVertical: 2 },
+  chip: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 6 },
   chipThumb: { width: 16, height: 16, borderRadius: 8 },
   chipThumbPlaceholder: { width: 16, height: 16, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   chipTxt: { fontSize: 11, fontWeight: '600' },
   modalActions: { flexDirection: 'row', gap: 12, marginTop: 4, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, flexShrink: 0 },
-  btnCancel: { flex: 1, borderWidth: 1, borderRadius: 8, paddingVertical: 12, alignItems: 'center' },
+  btnCancel: { flex: 1, borderWidth: 1, borderRadius: 8, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
   btnCancelTxt: { fontSize: 12, fontWeight: '700', letterSpacing: 1 },
-  btnSave: {flex:1, borderRadius: 8, paddingVertical: 12,paddingHorizontal: 16,justifyContent: 'center', alignItems: 'center' ,width: '100%'},
-  btnSaveTxt: { color: '#000', fontSize: 12, fontWeight: '800', letterSpacing: 1 },
+  btnSave: { borderRadius: 8, paddingVertical: 12, paddingHorizontal: 16, justifyContent: 'center', alignItems: 'center' },
+  btnSaveTxt: { fontSize: 12, fontWeight: '800', letterSpacing: 1 },
 });
