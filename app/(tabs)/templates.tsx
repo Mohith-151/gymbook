@@ -5,13 +5,13 @@ import { useCallback, useState } from 'react';
 import {
   Image,
   Modal,
+  Pressable,
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  TouchableWithoutFeedback,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -148,29 +148,38 @@ export default function TemplatesScreen() {
 
       {/* Slide-Down Top Modal */}
       <Modal visible={modalVisible} animationType="slide" transparent>
-        <TouchableWithoutFeedback onPress={() => setModalVisible(false)}>
-          <View style={s.modalOverlay}>
-            <TouchableWithoutFeedback>
-              <View style={[s.modalContent, { backgroundColor: C.surface, borderColor: C.border, paddingTop: (StatusBar.currentHeight || 20) + 16 }]}>
-                <Text style={[s.modalTitle, { color: C.textPrimary }]}>
-                  {editId ? 'EDIT TEMPLATE' : 'NEW TEMPLATE'}
-                </Text>
+        <View style={s.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setModalVisible(false)} />
+          <View style={[s.modalContent, { backgroundColor: C.surface, borderColor: C.border, paddingTop: (StatusBar.currentHeight || 20) + 16 }]}>
+            <Text style={[s.modalTitle, { color: C.textPrimary }]}>
+              {editId ? 'EDIT TEMPLATE' : 'NEW TEMPLATE'}
+            </Text>
 
-                <TextInput
-                  style={[s.input, { backgroundColor: C.bg, borderColor: C.border, color: C.textPrimary }]}
-                  placeholder="Template Name (e.g. Push Day)"
-                  placeholderTextColor={C.textMuted}
-                  value={tName}
-                  onChangeText={setTName}
-                  autoFocus
-                />
+            <ScrollView
+              style={s.modalBody}
+              contentContainerStyle={{ gap: 12, paddingBottom: 4 }}
+              keyboardShouldPersistTaps="handled"
+              nestedScrollEnabled
+              showsVerticalScrollIndicator
+            >
+              <TextInput
+                style={[s.input, { backgroundColor: C.bg, borderColor: C.border, color: C.textPrimary }]}
+                placeholder="Template Name (e.g. Push Day)"
+                placeholderTextColor={C.textMuted}
+                value={tName}
+                onChangeText={setTName}
+                autoFocus={!editId}
+              />
 
-                {/* Added exercises list */}
+              {/* Added exercises list */}
+              {tExercises.length > 0 && (
                 <ScrollView
                   style={s.exList}
-                  contentContainerStyle={{ gap: 6 }}
+                  contentContainerStyle={{ gap: 6, paddingRight: 4 }}
                   nestedScrollEnabled
-                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator
+                  persistentScrollbar
                 >
                   {tExercises.map((ex, idx) => (
                     <View key={idx} style={[s.exRow, { backgroundColor: C.bg, borderColor: C.border }]}>
@@ -192,77 +201,77 @@ export default function TemplatesScreen() {
                     </View>
                   ))}
                 </ScrollView>
+              )}
 
-                {!addMode ? (
-                  <TouchableOpacity style={[s.addBtn, { borderColor: C.green3 }]} onPress={() => setAddMode(true)}>
-                    <Text style={[s.addBtnTxt, { color: C.green3 }]}>+ ADD EXERCISE</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <View style={[s.addBox, { backgroundColor: C.bg, borderColor: C.border }]}>
-                    <Text style={[s.addBoxTitle, { color: C.textMuted }]}>PICK FROM LIBRARY</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.libScroll}>
-                      {library.map((item) => (
-                        <TouchableOpacity
-                          key={item.id}
-                          style={[s.chip, { backgroundColor: C.surface, borderColor: C.border }]}
-                          onPress={() => addFromLibrary(item)}
-                        >
-                          {item.imageUri ? (
-                            <Image source={{ uri: item.imageUri }} style={s.chipThumb} />
-                          ) : (
-                            <View style={[s.chipThumbPlaceholder, { backgroundColor: C.bg, borderColor: C.border }]}>
-                              <Ionicons name="barbell-outline" size={10} color={C.green3} />
-                            </View>
-                          )}
-                          <Text style={[s.chipTxt, { color: C.textPrimary }]}>{item.name}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </ScrollView>
+              {!addMode ? (
+                <TouchableOpacity style={[s.addBtn, { borderColor: C.green3 }]} onPress={() => setAddMode(true)}>
+                  <Text style={[s.addBtnTxt, { color: C.green3 }]}>+ ADD EXERCISE</Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={[s.addBox, { backgroundColor: C.bg, borderColor: C.border }]}>
+                  <Text style={[s.addBoxTitle, { color: C.textMuted }]}>PICK FROM LIBRARY</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.libScroll}>
+                    {library.map((item) => (
+                      <TouchableOpacity
+                        key={item.id}
+                        style={[s.chip, { backgroundColor: C.surface, borderColor: C.border }]}
+                        onPress={() => addFromLibrary(item)}
+                      >
+                        {item.imageUri ? (
+                          <Image source={{ uri: item.imageUri }} style={s.chipThumb} />
+                        ) : (
+                          <View style={[s.chipThumbPlaceholder, { backgroundColor: C.bg, borderColor: C.border }]}>
+                            <Ionicons name="barbell-outline" size={10} color={C.green3} />
+                          </View>
+                        )}
+                        <Text style={[s.chipTxt, { color: C.textPrimary }]}>{item.name}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
 
-                    <Text style={[s.addBoxTitle, { color: C.textMuted, marginTop: 8 }]}>OR MANUAL</Text>
+                  <Text style={[s.addBoxTitle, { color: C.textMuted, marginTop: 8 }]}>OR MANUAL</Text>
+                  <TextInput
+                    style={[s.input, { backgroundColor: C.surface, borderColor: C.border, color: C.textPrimary }]}
+                    placeholder="Name"
+                    placeholderTextColor={C.textMuted}
+                    value={exName}
+                    onChangeText={setExName}
+                  />
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
                     <TextInput
-                      style={[s.input, { backgroundColor: C.surface, borderColor: C.border, color: C.textPrimary }]}
-                      placeholder="Name"
+                      style={[s.input, { flex: 1, backgroundColor: C.surface, borderColor: C.border, color: C.textPrimary }]}
+                      keyboardType="number-pad"
+                      placeholder="Sets"
                       placeholderTextColor={C.textMuted}
-                      value={exName}
-                      onChangeText={setExName}
+                      value={exSets}
+                      onChangeText={setExSets}
                     />
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                      <TextInput
-                        style={[s.input, { flex: 1, backgroundColor: C.surface, borderColor: C.border, color: C.textPrimary }]}
-                        keyboardType="number-pad"
-                        placeholder="Sets"
-                        placeholderTextColor={C.textMuted}
-                        value={exSets}
-                        onChangeText={setExSets}
-                      />
-                      <TextInput
-                        style={[s.input, { flex: 1, backgroundColor: C.surface, borderColor: C.border, color: C.textPrimary }]}
-                        keyboardType="number-pad"
-                        placeholder="Reps"
-                        placeholderTextColor={C.textMuted}
-                        value={exReps}
-                        onChangeText={setExReps}
-                      />
-                    </View>
-                    <TouchableOpacity style={[s.btnSave, { backgroundColor: C.green4 }]} onPress={addManual}>
-                      <Text style={s.btnSaveTxt}>ADD TO TEMPLATE</Text>
-                    </TouchableOpacity>
+                    <TextInput
+                      style={[s.input, { flex: 1, backgroundColor: C.surface, borderColor: C.border, color: C.textPrimary }]}
+                      keyboardType="number-pad"
+                      placeholder="Reps"
+                      placeholderTextColor={C.textMuted}
+                      value={exReps}
+                      onChangeText={setExReps}
+                    />
                   </View>
-                )}
-
-                <View style={[s.modalActions, { backgroundColor: C.surface }]}>
-                  <TouchableOpacity style={[s.btnCancel, { borderColor: C.border }]} onPress={() => setModalVisible(false)}>
-                    <Text style={[s.btnCancelTxt, { color: C.textMuted }]}>CANCEL</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={[s.btnSave, { backgroundColor: C.green4 }]} onPress={handleSaveTemplate}>
-                    <Text style={s.btnSaveTxt}>SAVE TEMPLATE</Text>
+                  <TouchableOpacity style={[s.btnSave, { backgroundColor: C.green4 }]} onPress={addManual}>
+                    <Text style={s.btnSaveTxt}>ADD TO TEMPLATE</Text>
                   </TouchableOpacity>
                 </View>
-              </View>
-            </TouchableWithoutFeedback>
+              )}
+            </ScrollView>
+
+            <View style={[s.modalActions, { backgroundColor: C.surface, borderTopColor: C.border }]}>
+              <TouchableOpacity style={[s.btnCancel, { borderColor: C.border }]} onPress={() => setModalVisible(false)}>
+                <Text style={[s.btnCancelTxt, { color: C.textMuted }]}>CANCEL</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[s.btnSave, { backgroundColor: C.green4 }]} onPress={handleSaveTemplate}>
+                <Text style={s.btnSaveTxt}>SAVE TEMPLATE</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        </TouchableWithoutFeedback>
+        </View>
       </Modal>
     </SafeAreaView>
   );
@@ -284,8 +293,9 @@ const s = StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-start' },
   modalContent: { borderBottomLeftRadius: 20, borderBottomRightRadius: 20, borderWidth: 1, padding: 20, gap: 12, flexDirection: 'column', maxHeight: '85%' },
   modalTitle: { fontFamily: FONTS.display, fontSize: 18, letterSpacing: 2, marginBottom: 4 },
+  modalBody: { flexGrow: 0, flexShrink: 1 },
   input: { borderWidth: 1, borderRadius: 8, padding: 12, fontSize: 14 },
-  exList: { maxHeight: 120, flexGrow: 0, flexShrink: 1 },
+  exList: { maxHeight: 220, flexGrow: 0, flexShrink: 1 },
   exRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 10, borderRadius: 6, borderWidth: 1 },
   rowThumb: { width: 24, height: 24, borderRadius: 4 },
   rowThumbPlaceholder: { width: 24, height: 24, borderRadius: 4, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
@@ -299,7 +309,7 @@ const s = StyleSheet.create({
   chipThumb: { width: 16, height: 16, borderRadius: 8 },
   chipThumbPlaceholder: { width: 16, height: 16, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   chipTxt: { fontSize: 11, fontWeight: '600' },
-  modalActions: { flexDirection: 'row', gap: 12, marginTop: 8, flexShrink: 0 },
+  modalActions: { flexDirection: 'row', gap: 12, marginTop: 4, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, flexShrink: 0 },
   btnCancel: { flex: 1, borderWidth: 1, borderRadius: 8, paddingVertical: 12, alignItems: 'center' },
   btnCancelTxt: { fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   btnSave: {flex:1, borderRadius: 8, paddingVertical: 12,paddingHorizontal: 16,justifyContent: 'center', alignItems: 'center' ,width: '100%'},
