@@ -166,7 +166,12 @@ export default function TemplatesScreen() {
                 />
 
                 {/* Added exercises list */}
-                <View style={s.exList}>
+                <ScrollView
+                  style={s.exList}
+                  contentContainerStyle={{ gap: 6 }}
+                  nestedScrollEnabled
+                  showsVerticalScrollIndicator={false}
+                >
                   {tExercises.map((ex, idx) => (
                     <View key={idx} style={[s.exRow, { backgroundColor: C.bg, borderColor: C.border }]}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
@@ -186,7 +191,7 @@ export default function TemplatesScreen() {
                       </TouchableOpacity>
                     </View>
                   ))}
-                </View>
+                </ScrollView>
 
                 {!addMode ? (
                   <TouchableOpacity style={[s.addBtn, { borderColor: C.green3 }]} onPress={() => setAddMode(true)}>
@@ -246,7 +251,7 @@ export default function TemplatesScreen() {
                   </View>
                 )}
 
-                <View style={s.modalActions}>
+                <View style={[s.modalActions, { backgroundColor: C.surface }]}>
                   <TouchableOpacity style={[s.btnCancel, { borderColor: C.border }]} onPress={() => setModalVisible(false)}>
                     <Text style={[s.btnCancelTxt, { color: C.textMuted }]}>CANCEL</Text>
                   </TouchableOpacity>
@@ -277,10 +282,10 @@ const s = StyleSheet.create({
   iconBtn: { padding: 6 },
   fab: { position: 'absolute', right: 20, bottom: 30, width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', elevation: 5 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-start' },
-  modalContent: { borderBottomLeftRadius: 20, borderBottomRightRadius: 20, borderWidth: 1, padding: 20, gap: 12 },
+  modalContent: { borderBottomLeftRadius: 20, borderBottomRightRadius: 20, borderWidth: 1, padding: 20, gap: 12, flexDirection: 'column', maxHeight: '85%' },
   modalTitle: { fontFamily: FONTS.display, fontSize: 18, letterSpacing: 2, marginBottom: 4 },
   input: { borderWidth: 1, borderRadius: 8, padding: 12, fontSize: 14 },
-  exList: { gap: 6, maxHeight: 120 },
+  exList: { maxHeight: 120, flexGrow: 0, flexShrink: 1 },
   exRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 10, borderRadius: 6, borderWidth: 1 },
   rowThumb: { width: 24, height: 24, borderRadius: 4 },
   rowThumbPlaceholder: { width: 24, height: 24, borderRadius: 4, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
@@ -294,7 +299,7 @@ const s = StyleSheet.create({
   chipThumb: { width: 16, height: 16, borderRadius: 8 },
   chipThumbPlaceholder: { width: 16, height: 16, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   chipTxt: { fontSize: 11, fontWeight: '600' },
-  modalActions: { flexDirection: 'row', gap: 12, marginTop: 8 },
+  modalActions: { flexDirection: 'row', gap: 12, marginTop: 8, flexShrink: 0 },
   btnCancel: { flex: 1, borderWidth: 1, borderRadius: 8, paddingVertical: 12, alignItems: 'center' },
   btnCancelTxt: { fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   btnSave: {flex:1, borderRadius: 8, paddingVertical: 12,paddingHorizontal: 16,justifyContent: 'center', alignItems: 'center' ,width: '100%'},
